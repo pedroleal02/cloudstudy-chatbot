@@ -1,8 +1,3 @@
-"""
-Testes da Lambda com os clientes da AWS simulados (nenhuma chamada real, sem custo).
-Requer: boto3 instalado (ex.: sudo apt install python3-boto3)
-Rodar:  python3 -m unittest test_lambda_function -v
-"""
 import base64
 import json
 import os
@@ -15,11 +10,11 @@ os.environ.setdefault("KB_ID", "KBTESTE123")
 os.environ.setdefault("AWS_REGION", "us-east-1")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 
-import lambda_function as L  # noqa: E402
-import modelos as M  # noqa: E402
-import notebooks as N  # noqa: E402
-from test_notebooks import TabelaFalsa  # noqa: E402
-from botocore.exceptions import BotoCoreError, ClientError  # noqa: E402
+import lambda_function as L
+import modelos as M
+import notebooks as N
+from test_notebooks import TabelaFalsa
+from botocore.exceptions import BotoCoreError, ClientError
 
 CONTEXTO = SimpleNamespace(aws_request_id="req-12345678")
 
@@ -28,7 +23,6 @@ USUARIO_B = "22222222-bbbb-4bbb-8bbb-222222222222"
 
 
 def contexto_autenticado(sub=USUARIO_A):
-    """Parte do evento que o API Gateway HTTP API preenche depois de validar o JWT."""
     return {"authorizer": {"jwt": {"claims": {"sub": sub}, "scopes": None}}}
 
 
@@ -54,7 +48,6 @@ def erro_aws(codigo):
 class TestLambda(unittest.TestCase):
 
     def setUp(self):
-        # a Lambda confere no DynamoDB (falso) que o notebook é do usuário
         self.tabela = TabelaFalsa()
         N.tabela = self.tabela
         nb = M.novo_notebook(USUARIO_A, "IA")
@@ -84,7 +77,6 @@ class TestLambda(unittest.TestCase):
     def mensagem_enviada_ao_modelo(self):
         return L.bedrock.converse.call_args.kwargs["messages"][0]["content"][0]["text"]
 
-    # ---------- busca por notebook: filtros e isolamento ----------
 
     def filtro_enviado(self):
         return L.agente.retrieve.call_args.kwargs["retrievalConfiguration"]["vectorSearchConfiguration"]["filter"]
@@ -147,7 +139,6 @@ class TestLambda(unittest.TestCase):
         self.chamar({"pergunta": "O que é recursão?"})
         self.assertEqual(self.tabela.consultas, [])
 
-    # ---------- caminho feliz e perguntas sem resposta ----------
 
     def test_pergunta_valida_devolve_resposta_e_referencias(self):
         status, corpo, _ = self.chamar({"pergunta": "O que é recursão?"})
@@ -177,7 +168,7 @@ class TestLambda(unittest.TestCase):
         self.assertEqual(status, 200)
         L.bedrock.converse.assert_called_once()
         msg = self.mensagem_enviada_ao_modelo()
-        self.assertNotIn("irrelevante", msg)              # o trecho filtrado não chega ao modelo
+        self.assertNotIn("irrelevante", msg)
         self.assertIn("<contexto>\n\n</contexto>", msg)
         self.assertEqual(corpo["referencias"], [])
 
@@ -186,7 +177,6 @@ class TestLambda(unittest.TestCase):
         _, corpo, _ = self.chamar({"pergunta": "pergunta qualquer"})
         self.assertEqual(corpo["referencias"], [])
 
-    # ---------- validação de entrada ----------
 
     def test_pergunta_com_tipo_errado(self):
         for valor in (123, ["a"], {"a": 1}, None, True):
@@ -204,7 +194,6 @@ class TestLambda(unittest.TestCase):
         r = L.lambda_handler({"body": None, "requestContext": contexto_autenticado()}, CONTEXTO)
         self.assertEqual(r["statusCode"], 400)
 
-    # ---------- autenticação ----------
 
     def assertNaoChamouAws(self):
         L.agente.retrieve.assert_not_called()
@@ -231,7 +220,7 @@ class TestLambda(unittest.TestCase):
             {"authorizer": {"jwt": {"claims": {"sub": "../../outro-usuario"}}}},
             {"authorizer": {"jwt": {"claims": {"sub": "a" * 100}}}},
             {"authorizer": {"jwt": None}},
-            {"authorizer": {"lambda": {"sub": USUARIO_A}}},  # outro tipo de authorizer não vale
+            {"authorizer": {"lambda": {"sub": USUARIO_A}}},
         ]
         for contexto in invalidos:
             with self.subTest(contexto=contexto):
@@ -240,7 +229,6 @@ class TestLambda(unittest.TestCase):
         self.assertNaoChamouAws()
 
     def test_autenticacao_e_checada_antes_do_corpo(self):
-        # corpo quebrado sem login deve ser 401, não 400: nada do corpo é interpretado
         self.assertEqual(self.chamar("{quebrado", bruto=True, autenticado=False)[0], 401)
 
     def test_identidade_vem_do_token_e_nao_do_corpo(self):

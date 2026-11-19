@@ -1,8 +1,3 @@
-"""
-Testes do modelo de dados. Nenhuma chamada à AWS (sem custo) e nenhuma dependência:
-usa só a biblioteca padrão do Python.
-Rodar:  python3 -m unittest test_data_model -v
-"""
 import json
 import unittest
 from datetime import datetime, timezone
@@ -15,8 +10,6 @@ AGORA = datetime(2026, 11, 16, 12, 0, 0, 123000, tzinfo=timezone.utc)
 
 
 class TabelaFalsa:
-    """Interpreta list_params() sobre uma lista de itens, como o DynamoDB faria."""
-
     def __init__(self):
         self.itens = {}
 
@@ -59,7 +52,7 @@ class TestIds(unittest.TestCase):
 
     def test_relogio_que_volta_nao_quebra_a_ordem(self):
         a = D.new_id(now_ms=7_000_000_000_010)
-        b = D.new_id(now_ms=7_000_000_000_000)  # relógio voltou
+        b = D.new_id(now_ms=7_000_000_000_000)
         self.assertLess(a, b)
 
     def test_codificacao(self):
@@ -93,7 +86,6 @@ class TestChaves(unittest.TestCase):
                 D.pk(ruim)
 
     def test_prefixo_de_notebooks_nao_pega_filhos(self):
-        # propriedade central do desenho: listar notebooks nunca devolve docs/conversas/mensagens
         filhos = [D.document_sk(self.nb, self.d), D.conversation_sk(self.nb, self.c), D.message_sk(self.nb, self.c, self.m)]
         for sk in filhos:
             self.assertFalse(sk.startswith(D.NOTEBOOK_PREFIX), sk)
@@ -158,7 +150,7 @@ class TestItens(unittest.TestCase):
                 D.new_notebook(ANA, nome)
         with self.assertRaises(D.ValidationError):
             D.new_notebook(ANA, "ok", "d" * (D.DESCRIPTION_MAX + 1))
-        D.new_notebook(ANA, "x" * D.NAME_MAX)  # no limite, vale
+        D.new_notebook(ANA, "x" * D.NAME_MAX)
 
     def test_documento(self):
         nb = D.new_id()
@@ -212,7 +204,7 @@ class TestItens(unittest.TestCase):
         nb, c = D.new_id(), D.new_id()
         m = D.new_message(ANA, nb, c, "assistant", "ã" * D.MESSAGE_MAX)
         tamanho = sum(len(k.encode()) + len(str(v).encode()) for k, v in m.items())
-        self.assertLess(tamanho, 400 * 1024)  # limite de um item no DynamoDB
+        self.assertLess(tamanho, 400 * 1024)
 
     def test_nenhum_item_tem_float(self):
         nb, c = D.new_id(), D.new_id()
@@ -230,7 +222,6 @@ class TestItens(unittest.TestCase):
 
 
 class TestPadroesDeAcesso(unittest.TestCase):
-    """Reproduz as consultas que a API fará, sobre uma tabela falsa."""
 
     def setUp(self):
         self.t = TabelaFalsa()
@@ -255,7 +246,7 @@ class TestPadroesDeAcesso(unittest.TestCase):
     def test_listar_notebooks_so_devolve_notebooks_do_usuario(self):
         r = self.t.query(D.list_params(ANA, D.NOTEBOOK_PREFIX))
         self.assertEqual([i["entityType"] for i in r], ["NOTEBOOK", "NOTEBOOK"])
-        self.assertEqual([i["name"] for i in r], ["IA", "SO"])  # ordem de criação
+        self.assertEqual([i["name"] for i in r], ["IA", "SO"])
 
     def test_listar_documentos_de_um_notebook(self):
         r = self.t.query(D.list_params(ANA, D.documents_prefix(self.id1)))
@@ -272,7 +263,6 @@ class TestPadroesDeAcesso(unittest.TestCase):
         self.assertEqual([i["content"] for i in reversed(ultimas)], ["m3", "m4", "m5"])
 
     def test_isolamento_entre_usuarios(self):
-        # Bia pedindo o notebook/conversa da Ana: a chave inclui o PK da Bia, então não acha nada
         self.assertEqual(self.t.query(D.list_params(BIA, D.messages_prefix(self.id1, self.cid1))), [])
         self.assertEqual(self.t.query(D.list_params(BIA, D.documents_prefix(self.id1))), [])
         self.assertEqual([i["name"] for i in self.t.query(D.list_params(BIA, D.NOTEBOOK_PREFIX))], ["Cripto"])
@@ -287,8 +277,8 @@ class TestPadroesDeAcesso(unittest.TestCase):
                 del self.t.itens[(it["PK"], it["SK"])]
         del self.t.itens[(f"USER#{ANA}", D.notebook_sk(self.id1))]
         restante = {i["SK"] for i in self.t.itens.values() if i["ownerId"] == ANA}
-        self.assertEqual(restante, {self.nb2["SK"], self.doc2["SK"]})  # só o notebook 2 sobrou
-        self.assertIn((f"USER#{BIA}", self.msg_bia["SK"]), self.t.itens)  # nada da Bia foi tocado
+        self.assertEqual(restante, {self.nb2["SK"], self.doc2["SK"]})
+        self.assertIn((f"USER#{BIA}", self.msg_bia["SK"]), self.t.itens)
 
     def test_excluir_uma_conversa_nao_afeta_outra(self):
         prefixo = D.messages_prefix(self.id1, self.cid2)
@@ -315,7 +305,7 @@ class TestIsolamentoEPublico(unittest.TestCase):
             self.assertNotIn(campo, publico)
         self.assertEqual(publico["name"], "IA")
         self.assertIn("notebookId", publico)
-        self.assertNotIn(ANA, json.dumps(publico))  # o sub do usuário não vaza na resposta
+        self.assertNotIn(ANA, json.dumps(publico))
 
 
 class TestJsonDoDynamo(unittest.TestCase):

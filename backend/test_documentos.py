@@ -1,8 +1,3 @@
-"""
-Testes dos documentos (envio, registro, confirmação, listagem e exclusão).
-Sem AWS: DynamoDB e S3 são simulados (S3Falso e TabelaFalsa, em test_notebooks.py).
-Rodar:  python3 -m unittest test_documentos -v
-"""
 import os
 import unittest
 from unittest.mock import patch
@@ -38,7 +33,6 @@ class BaseDocs(Base):
         return self.chamar(UPLOAD, usuario, {"nome": nome, "tamanhoBytes": tamanho, **extra}, nb)
 
     def enviar_arquivo(self, usuario=USUARIO_A, nome="apostila.pdf", tamanho=2048, nb=None):
-        """Cria notebook (se preciso), pede o upload e simula o envio ao S3. Devolve (nb, doc)."""
         nb = nb or self.criar("SO", usuario)["notebookId"]
         _, corpo, _ = self.pedir(nb, nome, tamanho, usuario)
         doc = corpo["documento"]
@@ -88,7 +82,7 @@ class TestSolicitarUpload(BaseDocs):
             with self.subTest(nome=nome[:20], tamanho=tamanho):
                 self.assertEqual(self.pedir(nb, nome, tamanho)[0], 400)
         self.assertEqual(self.s3.chamadas, [])
-        self.assertEqual(len(self.tabela.itens), 1)  # só o notebook
+        self.assertEqual(len(self.tabela.itens), 1)
 
     def test_notebook_de_outro_usuario_ou_inexistente_devolve_404(self):
         nb_a = self.criar("do A", USUARIO_A)["notebookId"]
@@ -148,7 +142,6 @@ class TestListar(BaseDocs):
         self.assertNotIn(USUARIO_A, str(corpo))
 
     def test_numeros_lidos_do_dynamodb_viram_json(self):
-        # o boto3 devolve Decimal; a resposta precisa sair com número comum
         nb = self.criar("SO")["notebookId"]
         self.pedir(nb, "a.pdf", 2048)
         status, corpo, bruto = self.chamar_doc(LISTAR, nb)
@@ -204,7 +197,7 @@ class TestConfirmar(BaseDocs):
         self.s3.falhar_com = ClientError({"Error": {"Code": "500", "Message": "x"}}, "HeadObject")
         status, corpo, _ = self.chamar_doc(CONFIRMAR, nb, doc["documentoId"])
         self.assertEqual((status, corpo["documento"]["status"]), (200, "INDEXANDO"))
-        self.assertEqual(len(self.agente.chamadas), 1)  # não dispara outra sincronização
+        self.assertEqual(len(self.agente.chamadas), 1)
 
     def test_documento_de_outro_usuario_inexistente_ou_de_outro_notebook_devolve_404(self):
         nb_a, doc_a = self.enviar_arquivo(USUARIO_A)
@@ -313,7 +306,7 @@ class TestExcluirNotebookComDocumentos(BaseDocs):
         self.s3.delete_objects = lambda Bucket, Delete: (lotes.append(len(Delete["Objects"])), original(Bucket, Delete))[1]
         with patch.object(D, "LOTE_EXCLUSAO_S3", 2):
             self.assertEqual(self.chamar_doc(EXCLUIR_NOTEBOOK, nb)[0], 204)
-        self.assertEqual(lotes, [2, 2, 2, 2, 2])  # 5 arquivos + 5 arquivos de metadados
+        self.assertEqual(lotes, [2, 2, 2, 2, 2])
 
     def test_erros_do_s3_na_resposta_do_lote_abortam_a_exclusao(self):
         nb, _ = self.enviar_arquivo()
@@ -323,7 +316,6 @@ class TestExcluirNotebookComDocumentos(BaseDocs):
 
 
 class TestIndexacao(BaseDocs):
-    """Metadados, sincronização com a Knowledge Base e estados do documento."""
 
     def confirmar(self, nb, doc, usuario=USUARIO_A):
         return self.chamar_doc(CONFIRMAR, nb, doc["documentoId"], usuario)
@@ -352,7 +344,7 @@ class TestIndexacao(BaseDocs):
         self.assertEqual(self.estados(nb), ["INDEXANDO"])
         self.agente.concluir("JOB1")
         self.assertEqual(self.estados(nb), ["PRONTO"])
-        self.assertEqual(self.estados(nb), ["PRONTO"])  # estável
+        self.assertEqual(self.estados(nb), ["PRONTO"])
 
     def test_job_com_falha_vira_erro(self):
         for status, falhas in (("COMPLETE", 1), ("FAILED", 0), ("STOPPED", 0)):
@@ -367,7 +359,7 @@ class TestIndexacao(BaseDocs):
         nb, doc = self.enviar_arquivo()
         self.agente.ocupado = True
         self.assertEqual(self.confirmar(nb, doc)[1]["documento"]["status"], "ENVIADO")
-        self.assertEqual(self.estados(nb), ["ENVIADO"])  # segue ocupado
+        self.assertEqual(self.estados(nb), ["ENVIADO"])
         self.agente.ocupado = False
         self.assertEqual(self.estados(nb), ["INDEXANDO"])
         self.agente.concluir("JOB1")
@@ -399,7 +391,7 @@ class TestIndexacao(BaseDocs):
         self.assertEqual(status, 500)
         self.assertNotIn("DATA_SOURCE_ID", bruto["body"])
         self.assertEqual(self.estados(nb), ["PENDENTE"])
-        self.assertEqual(self.confirmar(nb, doc)[0], 200)  # repetir depois de corrigir funciona
+        self.assertEqual(self.confirmar(nb, doc)[0], 200)
 
     def test_excluir_apaga_o_arquivo_de_metadados_e_pede_nova_sincronizacao(self):
         nb, doc = self.enviar_arquivo()
@@ -427,7 +419,7 @@ class TestIndexacao(BaseDocs):
         for nome in ("a.pdf", "a.md", "a.txt", "a.pdf.metadata.json", "a.metadata.json"):
             self.pedir(nb, nome, 10)
         chaves = [c["Key"] for c in self.s3.chamadas]
-        self.assertEqual(len(chaves), 3)  # os nomes .json são recusados
+        self.assertEqual(len(chaves), 3)
         self.assertTrue(all(not k.endswith(".metadata.json") for k in chaves))
 
     def test_outro_usuario_nao_confirma_nem_avanca_estados(self):
