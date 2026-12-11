@@ -1,3 +1,9 @@
 grande.json
 __pycache__/
 *.pyc
+.pytest_cache/
+.venv/
+venv/
+node_modules/
+tests/e2e-cypress/cypress/screenshots/
+tests/e2e-cypress/cypress/videos/
