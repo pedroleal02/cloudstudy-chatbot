@@ -1,0 +1,25 @@
+{
+  "name": "cloudstudy-e2e-cypress",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Testes E2E BDD com Cypress e Gherkin para o CloudStudy",
+  "scripts": {
+    "cy:open": "cypress open",
+    "cy:run": "cypress run",
+    "test": "start-server-and-test serve http://127.0.0.1:8000 cy:run",
+    "serve": "npx http-server ../../frontend -p 8000 -a 127.0.0.1 -c-1 --silent"
+  },
+  "devDependencies": {
+    "@badeball/cypress-cucumber-preprocessor": "^21.0.0",
+    "@bahmutov/cypress-esbuild-preprocessor": "^2.2.4",
+    "cypress": "^13.15.0",
+    "esbuild": "^0.24.0",
+    "http-server": "^14.1.1",
+    "start-server-and-test": "^2.0.8"
+  },
+  "cypress-cucumber-preprocessor": {
+    "stepDefinitions": [
+      "cypress/step_definitions/**/*.js"
+    ]
+  }
+}
